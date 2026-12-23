@@ -1,0 +1,56 @@
+cat K AE T
+mat M AE T
+sat S AE T
+dog D AO G
+dog(2) D AA G
+ball B AO L
+ball(2) B AA L
+cup K AH P
+sun S AH N
+moon M UW N
+fish F IH SH
+hat HH AE T
+book B UH K
+bag B AE G
+box B AA K S
+bed B EH D
+pen P EH N
+bat B AE T
+rat R AE T
+pat P AE T
+fat F AE T
+map M AE P
+sad S AE D
+cap K AE P
+cut K AH T
+sit S IH T
+kit K IH T
+mad M AE D
+man M AE N
+red R EH D
+green G R IY N
+pig P IH G
+hello HH AH L OW
+yes Y EH S
+no N OW
+hi HH AY
+apple AE P AH L
+banana B AH N AE N AH
+blue B L UW
+one W AH N
+two T UW
+three TH R IY
+five F AY V
+go G OW
+stop S T AA P
+test T EH S T
+car K AA R
+hot HH AA T
+good G UH D
+big B IH G
+bug B AH G
+can K AE N
+bye B AY
+at AE T
+me M IY
+bowl B OW L
