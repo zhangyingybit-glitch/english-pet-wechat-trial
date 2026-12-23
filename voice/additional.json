@@ -1,0 +1,118 @@
+{
+  "model": "Kokoro-82M v1.0 (FP32)",
+  "source": "kokoro-fp32{a,b,c}-shards 1.0.0",
+  "voice": "af_heart from kokoro-js 1.2.1",
+  "modelLicense": "Apache-2.0",
+  "modelSHA256": "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+  "styleSHA256": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b",
+  "clips": [
+    {
+      "file": "sample-word-dog-example.wav",
+      "frames": 24200,
+      "word": "dog",
+      "kind": "example",
+      "phones": "ˈI sˈi ə dˈɔɡ.",
+      "modelSpeed": 0.91,
+      "sha256": "5d6fd2abb987787f535627345ef085e1e3566e9cbd5571fa1b6207e83224fc38"
+    },
+    {
+      "file": "sample-word-ball-example.wav",
+      "frames": 23093,
+      "word": "ball",
+      "kind": "example",
+      "phones": "ɹˈOl ðə bˈɔl.",
+      "modelSpeed": 0.91,
+      "sha256": "1332d70defdcd0b359f6eb9f3d61734b145e9c68da27b0d81ffaf087f81fd3dd"
+    },
+    {
+      "file": "sample-word-cup-example.wav",
+      "frames": 24452,
+      "word": "cup",
+      "kind": "example",
+      "phones": "ə kˈʌp əv mˈɪlk.",
+      "modelSpeed": 0.91,
+      "sha256": "bd8c19ba8e0de815686e5802d24b27ddc2d830f5b528039df55772abd26462a6"
+    },
+    {
+      "file": "sample-word-sun-example.wav",
+      "frames": 23904,
+      "word": "sun",
+      "kind": "example",
+      "phones": "ðə sˈʌn ɪz ˈʌp.",
+      "modelSpeed": 0.91,
+      "sha256": "484faeb0edf7197e184cd8a90b3b39f3c38b2989633931eed2b5854bd5f2857f"
+    },
+    {
+      "file": "sample-word-moon-example.wav",
+      "frames": 29046,
+      "word": "moon",
+      "kind": "example",
+      "phones": "ˈI kən sˈi ðə mˈun.",
+      "modelSpeed": 0.91,
+      "sha256": "339fcc5f1660a823ecc6abd8b03fac19e32f7ff887867202cefa04b633e9f1ad"
+    },
+    {
+      "file": "sample-word-fish-example.wav",
+      "frames": 29497,
+      "word": "fish",
+      "kind": "example",
+      "phones": "ðə fˈɪʃ kən swˈɪm.",
+      "modelSpeed": 0.91,
+      "sha256": "e12a22f9ee0b25230da6dd8575bb0d5bc9f21437a361e9bc52049fe960dd1639"
+    },
+    {
+      "file": "sample-word-hat-example.wav",
+      "frames": 26592,
+      "word": "hat",
+      "kind": "example",
+      "phones": "ˈI lˈIk mI hˈæt.",
+      "modelSpeed": 0.91,
+      "sha256": "e61e7a25bb75841c132f0e8eedd54d237281e44ac2b1d863f827eae82c7d2d99"
+    },
+    {
+      "file": "sample-word-book-example.wav",
+      "frames": 24435,
+      "word": "book",
+      "kind": "example",
+      "phones": "ˈI ɹˈid ə bˈʊk.",
+      "modelSpeed": 0.91,
+      "sha256": "d34c2c2cfe947117d2acccd8223b8bef5dfbd9498f10fa1bbd45f5046159592b"
+    },
+    {
+      "file": "sample-word-bag-example.wav",
+      "frames": 26908,
+      "word": "bag",
+      "kind": "example",
+      "phones": "ðɪs ɪz mI bˈæɡ.",
+      "modelSpeed": 0.91,
+      "sha256": "fbe64e446cd95af0940d41f326063fd27b451d98d19e851b4dad1aac02141383"
+    },
+    {
+      "file": "sample-word-box-example.wav",
+      "frames": 29012,
+      "word": "box",
+      "kind": "example",
+      "phones": "ðə bˈɑks ɪz ˈOpən.",
+      "modelSpeed": 0.91,
+      "sha256": "732e80819ec304a765373c50a0917c58f977cc34d7cb6fbb265e904622de9c8b"
+    },
+    {
+      "file": "sample-word-bed-example.wav",
+      "frames": 23293,
+      "word": "bed",
+      "kind": "example",
+      "phones": "tˈIm fɚ bˈɛd.",
+      "modelSpeed": 0.91,
+      "sha256": "48a790477e0e577a7d5c10bef9939b329558a1b7563d2c873304b32757ff87ab"
+    },
+    {
+      "file": "sample-word-pen-example.wav",
+      "frames": 29563,
+      "word": "pen",
+      "kind": "example",
+      "phones": "ðɪs ɪz ə blˈu pˈɛn.",
+      "modelSpeed": 0.91,
+      "sha256": "ac1f9af62373652e7f30b2a74bdadaadb908b6bbc3dc8be3e7bdf5df94d3fa5c"
+    }
+  ]
+}
