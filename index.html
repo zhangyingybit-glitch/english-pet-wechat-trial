@@ -4,11 +4,17 @@
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <meta name="theme-color" content="#c4f1ff">
+ <meta name="apple-mobile-web-app-capable" content="yes">
+ <meta name="mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-status-bar-style" content="default">
+ <meta name="apple-mobile-web-app-title" content="雾灯狐英语">
  <meta name="robots" content="noindex,nofollow,noarchive">
  <meta name="referrer" content="no-referrer">
- <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+ <link rel="manifest" href="manifest.webmanifest">
+ <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
  <link rel="icon" href="paw.svg">
- <link rel="stylesheet" href="style.css?v=12">
+ <link rel="stylesheet" href="style.css?v=13">
  <link rel="preload" href="Nunito_700Bold.ttf" as="font" crossorigin>
  <title>Kids English Pet · 雾灯狐的英语小课堂</title>
 </head>
@@ -27,6 +33,6 @@
  <dialog id="popup" aria-labelledby="heading"></dialog>
  <input id="file" type="file" accept="audio/*" hidden>
  <div id="toast" role="status" aria-live="polite"></div>
- <script type="module" src="phone-entry.mjs?v=1"></script>
+ <script type="module" src="phone-entry.mjs?v=2"></script>
 </body>
 </html>

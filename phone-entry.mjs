@@ -1,5 +1,5 @@
-import {primeAudio} from './audio.mjs?v=9'
-import './app.mjs'
+import {primeAudio} from './audio.mjs?v=10'
+import './app.mjs?v=2'
 
 const entry=document.getElementById('phone-entry')
 const app=document.getElementById('app')
@@ -20,3 +20,12 @@ for(const [i,id] of ['choose-fox','choose-dragon'].entries()){
  })
 }
 status.textContent='不用登录。进度保存在当前手机浏览器；录音不上传。'
+
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+ window.addEventListener('load',()=>{
+  navigator.serviceWorker.register('./sw.js',{scope:'./'})
+   .then(()=>navigator.serviceWorker.ready)
+   .then(reg=>reg.active?.postMessage({type:'WARM_CACHE'}))
+   .catch(()=>{})
+ },{once:true})
+}

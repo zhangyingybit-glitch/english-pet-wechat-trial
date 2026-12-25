@@ -1,15 +1,15 @@
-import {companions,petStage,petImage} from './pets.mjs?v=11'
+import {companions,petStage,petImage} from './pets.mjs?v=12'
 import {grade,warmup} from './evaluate.mjs?v=4'
-import {canAdvance,nextRound,act,resumeReading,reviewLabel,words,current,letters,onsetOptions,pictureOptions,guide,done} from './lesson.mjs?v=11'
+import {canAdvance,nextRound,act,resumeReading,reviewLabel,words,current,letters,onsetOptions,pictureOptions,guide,done} from './lesson.mjs?v=12'
 import {icon as I} from './icons.mjs'
-import {silence,play,wordAudio,sound,ding,record,finishTake,loadTake,configureSound,starNote,preload,primeAudio,context} from './audio.mjs?v=9'
-import {earlierStage,caughtUp} from './revisit.mjs?v=11'
-import {prompts,voice,hasGuide,saveGuide,resetGuide} from './guide.mjs?v=4'
-import {total,points,roundXP,dueList,practiceStatus,startPractice,practiceAnswer,localDay} from './growth.mjs?v=11'
-import {openProgress,key} from './progress-store.mjs?v=11'
+import {silence,play,wordAudio,sound,ding,record,finishTake,loadTake,configureSound,starNote,preload,primeAudio,context,hasTake,playTake,clearTake,zeroBuffer} from './audio.mjs?v=10'
+import {earlierStage,caughtUp} from './revisit.mjs?v=12'
+import {prompts,voice,hasGuide,saveGuide,resetGuide} from './guide.mjs?v=5'
+import {total,points,roundXP,dueList,practiceStatus,startPractice,practiceAnswer,localDay} from './growth.mjs?v=12'
+import {openProgress,key} from './progress-store.mjs?v=12'
 const $=sel=>document.querySelector(sel),app=$('#app'),dialog=$('#popup')
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)}
-let mode=0,volatile=false
+let mode=0,volatile=false,pendingMode=null
 function load(id,def){try{return JSON.parse(localStorage.getItem(key+id))??def}catch{return def}}
 const prefs={volume:65,theme:0,...load('fx',{})}
 configureSound(prefs.volume/100,prefs.theme)
@@ -17,6 +17,22 @@ mode=load('mode',0)===1?1:0
 const buddy=()=>companions[mode], stages=()=>buddy().stages, level=n=>petStage(mode,n), art=(f,thumb=false)=>petImage(mode,f,thumb)
 let store=openProgress(mode,storage),live=null,s=store.state,u={},seq=0,toastTimer,shown=0,modal='',audition=0
 const currentState=()=>live||s
+function clearRetryBuf(){if(u.retry){zeroBuffer(u.retry);u.retry=null}}
+function readState(next={}){
+ return {
+  fails:u.fails||0,
+  modelFailed:!!u.modelFailed,
+  micBlocked:!!u.micBlocked,
+  fallbackReason:u.fallbackReason||'',
+  ...next
+ }
+}
+const canFallback=()=>Boolean(u.modelFailed||u.micBlocked||(u.fails||0)>=2)
+function fallbackHint(){
+ if(u.micBlocked)return '麦克风暂时无法使用也没关系，大声跟着读一遍就可以继续哦。'
+ if(u.modelFailed)return '离线评分模型加载偏慢，大声跟着读一遍就可以继续哦。'
+ return '已经勇敢读过啦！也可以先继续学拼读，之后再回来多练。'
+}
 function sync(){
  if(!store.stale())return false
  reset();if(dialog.open)close()
@@ -35,7 +51,7 @@ function save(){
 }
 function toast(msg){$('#toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',3000)}
 let previews=[]
-function reset(){seq++;silence();u={}}
+function reset(){seq++;silence();clearRetryBuf();clearTake();u={}}
 function restoreLive(){if(!live)return false;s=live;live=null;return true}
 function returnToLive(){
  if(!restoreLive())return
@@ -100,10 +116,10 @@ function progress(){
  ${I('flag',25)}</div>`
 }
 const stageNames=['学单词','跟读','自然拼读','拼写']
-function steps(){
+function steps(viewStep=s.step){
  return `<ol class="steps" aria-label="学习环节">${stageNames.map((label,i)=>{
-  const past=i<s.step,content=I(past?'check':['headphones','mic','wave','pencil'][i],22)+label
-  return `<li class="${s.step===i?'on':past?'past':''}" ${s.step===i?'aria-current="step"':''}>${past?button('stageVisit:'+i,content,'stageLink',false,'返回'+label):content}</li>`
+  const past=i<viewStep,content=I(past?'check':['headphones','mic','wave','pencil'][i],22)+label
+  return `<li class="${viewStep===i?'on':past?'past':''}" ${viewStep===i?'aria-current="step"':''}>${past?button('stageVisit:'+i,content,'stageLink',false,'返回'+label):content}</li>`
  }).join('<i aria-hidden="true"></i>')}</ol>`
 }
 function pet(){
@@ -157,22 +173,33 @@ async function startLead(){
 function mini(w,hidden=false){
  return `<div class="smallWord">${img(w.i===0?15:w.i,'',w.cn)}<div>${hidden?'':`<b lang="en">${w.key}</b>`}<span>${w.cn}</span></div>${button('repeat',I('volume',20),'circle',false,'听整词')}</div>`
 }
-function starRow(count=0){
- return `<div class="starRow" aria-label="${count} 颗星">${[0,1,2].map(n=>`<span class="popStar ${n<count?'bright':''}">${I('star',50)}</span>`).join('')}</div>`
+function starRow(count=0,settled=false){
+ return `<div class="starRow ${settled?'settled':''}" aria-label="${count} 颗星">${[0,1,2].map(n=>`<span class="popStar ${n<count?'bright':''}">${I('star',50)}</span>`).join('')}</div>`
 }
 function read(w){
  const ready=s.normal&&s.slow,busy=u.recording||u.waiting||u.scoring
+ const selfPlay=hasTake()?button('playTake',I('volume',22)+'听听我的声音','secondary takePlay',busy):''
+ const fallbackBtn=canFallback()?`<div class="fallbackBox"><p class="fallbackHint">${fallbackHint()}</p>${button('fallbackRead',I('check',20)+'我已跟读，继续','secondary fallbackBtn')}</div>`:''
  let action
- if(!ready)action=`<p class="cue">${s.normal?'再听一次慢速，准备开口读。':'先听常速，再听慢速。'}</p>`
+ if(u.readDone){
+  const result=['','勇敢开口啦！','读对啦！','读得真清楚！'][u.result||1]
+  const nextLabel=caughtUp(live,s)?'回到当前进度':'继续 · 自然拼读'
+  action=`<div class="rating done" role="status">${starRow(u.result||1,true)}<h2>${result}</h2>
+  <div class="row readActions">${selfPlay}${button('toPhonics',nextLabel,'primary')}</div>
+  <p class="cue">录音只留在当前页面，点继续后会立刻清空。</p></div>`
+ }else if(!ready)action=`<p class="cue">${s.normal?'再听一次慢速，准备开口读。':'先听常速，再听慢速。'}</p>`
  else if(u.scoring){
   const result=['本机正在听…','勇敢开口啦！','读对啦！','读得真清楚！'][u.result||0]
-  action=`<div class="rating" role="status">${starRow()}<h2>${result}</h2><p class="cue">${u.result?'马上开始自然拼读':'正在核对是不是这个单词'}</p></div>`
+  action=`<div class="rating" role="status">${starRow()}<h2>${result}</h2><p class="cue">${u.result?'亮星啦，马上可以听听自己的声音':'正在核对是不是这个单词'}</p></div>`
  }else if(busy){
   action=u.recording?`<div class="recording"><div class="meter"><i></i></div>${button('stop',I('stop')+'结束录音','primary red')}<p class="cue">读出 ${w.key}，说完会自动停下来</p></div>`:`<p class="cue">正在准备录音</p>${button('redo','取消','plain')}`
  }else if(u.retry){
-  action=`<p class="cue error">本机暂时不能评分，录音只在本页。</p><div class="row">${button('retry','重新评分','secondary')}${button('redo','重录','plain')}</div>`
- }else action=`${button('record',I('mic',24)+(u.error?'再读一次':'开始录音'),'primary')}
- <p class="cue ${u.error?'error':''}">${u.error||'有效开口后会亮星并继续。1 星建议再练；星级不是标准发音分数。'}</p>
+  action=`<p class="cue error">本机评分模型暂时没有响应，录音只在本页。</p>
+  <div class="row readActions">${selfPlay}${button('retry','重新评分','secondary')}${button('redo','重录','plain')}</div>
+  ${fallbackBtn}`
+ }else action=`<div class="row readActions">${button('record',I('mic',24)+(u.error?'再读一次':'开始录音'),'primary')}${selfPlay}</div>
+ <p class="cue ${u.error?'error':''}">${u.error||'有效开口后会亮星，还可以听听自己的声音。1 星建议再练；星级不是标准发音分数。'}</p>
+ ${fallbackBtn}
  ${button('file','选择本机跟读录音','plain file')}`
  return `<div class="activity">${mini(w)}
  <div class="row">${button('normal',I(s.normal?'check':'volume')+'常速','secondary '+(s.normal?'checked':''),busy)}
@@ -265,7 +292,8 @@ function phonics(w){
  const n=s.parts,completed=n===w.parts.length
  u.options??=mode?onsetOptions(w,1):pictureOptions(w)
  const highlight=u.highlight??(n-1)
- const lead=`<div class="stepTitle"><span>${star(s.stars)} 跟读完成</span>${button('audioInfo','音素试听 · 待验收','badge')}</div>`
+ const readBadge=s.stars?`${star(s.stars)} 跟读完成`:'<span class="fallbackTag">兜底跟读 · 已通过</span>'
+ const lead=`<div class="stepTitle"><span>${readBadge}</span>${button('audioInfo','音素试听 · 待验收','badge')}</div>`
  if(s.blend)return quiz(w,lead)
  const segments=`<div class="segments">${w.parts.map(([g,p],i)=>button('part:'+i,`<b>${g}</b><span>/${p}/</span>`,'phon '+(highlight===i?'highlight ':'')+(n>i||u.heard?.has(i)?'checked':''),false,'听 '+g+' 的发音 /'+p+'/')).join('<i>·</i>')}</div>`
  return `<div class="activity phonics">${lead}
@@ -314,13 +342,23 @@ function summary(){
 }
 function render(){
  const w=current(s)
+ const viewStep=u.readDone&&s.step===2&&w?.key===u.readDone?1:s.step
  app.innerHTML=`<div class="shell">${top()}<main>
  ${volatile||store.blocked?'<p class="saveWarning" role="alert">进度无法保存，原存档已保留。请检查本机存储空间与浏览器权限。</p>':''}
  ${done(s)?'':progress()}<div class="board"><section class="panel" aria-label="学习卡片">
- ${done(s)?summary():steps()+((s.step||live)?`<nav class="lessonNav" aria-label="返回已学环节">${s.step?button('stageBack','上一步：'+stageNames[s.step-1],'plain'):''}${live?button('resumeStage','回到当前进度','secondary'):''}</nav>`:'')+[learn,read,phonics,spelling,reward][s.step](w)}
+ ${done(s)?summary():steps(viewStep)+((viewStep||live)?`<nav class="lessonNav" aria-label="返回已学环节">${viewStep?button('stageBack','上一步：'+stageNames[viewStep-1],'plain'):''}${live?button('resumeStage','回到当前进度','secondary'):''}</nav>`:'')+[learn,read,phonics,spelling,reward][viewStep](w)}
  </section>${pet()}</div></main></div>`
  if(!done(s)&&w)preload(w,words[s.list[s.pos+1]])
- if(s.step===1&&!done(s))warmup()
+ if(s.step===1&&!done(s)&&!u.modelFailed){
+  const curWord=w
+  warmup().catch(()=>{
+   if(s.step===1&&current(s)===curWord&&!done(s)&&!u.readDone&&!u.modelFailed){
+    u.modelFailed=true
+    u.fallbackReason||='model'
+    if(s.normal&&s.slow&&!u.recording&&!u.waiting&&!u.scoring)render()
+   }
+  })
+ }
  if(u.recording||u.waiting||u.scoring)app.querySelectorAll('button:not([data-action="stop"]):not([data-action="redo"]):not([data-action="stageBack"]):not([data-action="resumeStage"]):not([data-action^="stageVisit:"])').forEach(b=>b.disabled=true)
 }
 
@@ -374,7 +412,11 @@ function tryPicture(btn,value){
 const prettyDay=day=>day===localDay()?'今天':Number(day.slice(5,7))+' 月 '+Number(day.slice(8,10))+' 日'
 const ruleText=()=>`新词完成 +${points.learn} XP，新一轮再学每词 +${points.repeat} XP。本轮待练词首次过关 +${points.fix} XP。重听、返回和查看报告都不加分。`
 function wordList(state){
- return `<div class="list">${words.map((w,i)=>`<div class="item">${img(i)}<b>${w.key}</b>${state.ratings[i]?star(state.ratings[i])+(state.autoRatings?.[i]?'':'原'):''}<small>${reviewLabel(state,i)}</small></div>`).join('')}</div>`
+ return `<div class="list">${words.map((w,i)=>{
+  const hasRating=i<state.ratings.length
+  const badge=state.ratings[i]?star(state.ratings[i])+(state.autoRatings?.[i]?'':'原'):(hasRating&&state.ratings[i]===0?'<span class="fallbackTag">兜底通过</span>':'')
+  return `<div class="item">${img(i)}<b>${w.key}</b>${badge}<small>${reviewLabel(state,i)}</small></div>`
+ }).join('')}</div>`
 }
 function historyPanel(){
  const state=currentState(),{history,imported,events}=state.growth
@@ -502,6 +544,20 @@ function modalBody(id){
  <p>跟读一星会标为「建议再练」。选错或拼错才标为「错词」。复习时完成跟读，第一次就选对、拼对，这个词就能移出。</p>
  ${s.pending.length&&done(s)?button('review','开始复习','primary'):button('close','知道了','secondary')}`]
  }
+ if(id==='switchMode'){
+  const target=pendingMode===1?1:0
+  const targetBuddy=companions[target]
+  const targetWho=target===1?'哥哥的星辰飞龙（进阶）':'弟弟的雾灯狐（入门）'
+  const curWho=mode===1?'星辰飞龙（进阶）':'雾灯狐（入门）'
+  return ['切换学习伙伴？',`<div class="modeConfirm">
+  <img src="${art(stages()[level(total(currentState()))][0],true)}" alt="${buddy().name}">
+  <span class="modeArrow" aria-hidden="true">→</span>
+  <img src="${petImage(target,'baby',true)}" alt="${targetBuddy.name}">
+  </div>
+  <p class="modeConfirmLead">要切换到<strong>${targetWho}</strong>吗？</p>
+  <p>当前<strong>${curWho}</strong>的进度会自动保存，随时可以切回来。</p>
+  <div class="row modeConfirmActions">${button('close','继续玩'+buddy().name,'primary')}${button('confirmMode','确认切换','secondary')}</div>`]
+ }
  if(id==='settings')return ['学习设置',`${button('history',I('star',20)+'成长记录 · '+total(currentState())+' XP','secondary')}<div class="soundOptions">
  <div><h3>${I('star',20)} 亮星音效</h3>${button('mutefx',prefs.volume?'已开启':'已关闭','fxSwitch '+(prefs.volume?'enabled':''),false,prefs.volume?'关闭音效':'开启音效')}</div>
  <div>${['星星铃','泡泡音'].map((t,i)=>button('tone:'+i,t,'secondary '+(prefs.theme===i?'checked':''))).join('')}${button('preview',I('volume',18)+'试听','plain',!prefs.volume)}</div>
@@ -509,7 +565,7 @@ function modalBody(id){
  <h3>${mode?'进阶':'入门'}模式 · 第 ${s.round} 轮</h3>
  <p>小班建议用入门，和雾灯狐一起听音选图，拼写有首字母提示。大班可用进阶，和星辰飞龙一起听音选字母，拼写多两个干扰字母。两种进度分别保存在本机。</p>
  <div class="guideOption">${button('guides',I('mic',20)+'读题声音','secondary')}<span>默认普通话合成语音<br>也可以录下家长的声音</span></div>
- <h3>AI 怎么给星？</h3><p>听完常速和慢速，再读一遍。AI 用英语语音识别和示范音对比给星。一星表示 AI 没有把握，二星表示匹配，三星表示匹配更清晰。获得星星就会自动进入自然拼读。没听清时请重录。仅供跟读练习，童声、口音和噪声可能影响结果，不能判断每个音素是否标准。录音只在本机临时处理。</p>
+ <h3>AI 怎么给星？</h3><p>听完常速和慢速，再读一遍。AI 用英语语音识别和示范音对比给星。一星表示 AI 没有把握，二星表示匹配，三星表示匹配更清晰。亮星后可以听听自己的声音再进入自然拼读；若麦克风受限、模型超时或连续未识别，可点「我已跟读，继续」兜底通过（不伪造高星）。仅供跟读练习，童声、口音和噪声可能影响结果，不能判断每个音素是否标准。录音只在本机内存临时处理，离开后立即清空。</p>
  ${button('audioInfo',I('headphones')+'发音试听与说明','secondary')+button('results','查看逐词记录','plain')+(canAdvance(s)?button('new','再学一轮','plain'):'<p>完成本轮和待练词后可以再学一轮，已有进度会保留。</p>')}`]
  if(id==='new')return ['再学一轮？',`<p>第 ${s.round} 轮会存入成长记录。${buddy().name}保留 ${total(s)} XP 和当前形态，到期复习也会保留。下一轮还是这 ${words.length} 个词，每个词完成后 +${points.repeat} XP。</p><div class="row">${button('close','取消','secondary')+button('confirmNew','开始新一轮','primary')}</div>`]
  if(id==='audioInfo')return ['发音试听',`<p class="sampleIntro">选一个词，点字母听分音。试听不会改变学习进度。</p>
@@ -529,7 +585,7 @@ function modalBody(id){
  <a href="voice/listening.json" target="_blank" rel="noopener">录音与分音清单</a>　<a href="voice/manifest.json" target="_blank" rel="noopener">例句</a>　<a href="voice/additional.json" target="_blank" rel="noopener">补充例句</a>　<a href="ai/LICENSE.txt" target="_blank" rel="noopener">模型许可</a></details>`]
  if(id==='results'){
   const s=currentState()
-  return ['逐词记录',`<p>第 ${s.round} 轮已完成 ${s.done} 词，复习 ${s.reviewed} 词次。旧版手动评分标有「原」。</p>${wordList(s)}${button('history','查看成长记录','secondary')}`]
+  return ['逐词记录',`<p>第 ${s.round} 轮已完成 ${s.done} 词，复习 ${s.reviewed} 词次。旧版手动评分标有「原」，兜底跟读标有「兜底通过」。</p>${wordList(s)}${button('history','查看成长记录','secondary')}`]
  }
 }
 function pop(id){
@@ -544,7 +600,7 @@ function fillDialog(id){
  if(!dialog.open)dialog.showModal()
  dialog.scrollTop=0
 }
-function close(){draft=null;guideStatus='';stopDemo();seq++;silence();modal='';dialog.close()}
+function close(){draft=null;guideStatus='';pendingMode=null;stopDemo();seq++;silence();modal='';dialog.close()}
 dialog.addEventListener('cancel',e=>{e.preventDefault();close()})
 dialog.addEventListener('click',e=>{if(e.target===dialog&&e.clientX&&(e.clientX<dialog.getBoundingClientRect().left||e.clientX>dialog.getBoundingClientRect().right))close()})
 function move(action,param){
@@ -567,46 +623,74 @@ async function listen(btn,source,onDone,error){
  catch{if(token===seq)toast(error||'播放失败，请检查网络和音量后重试。')}
  finally{clearTimeout(pending);if(seq===token)btn.classList.remove('playing','loadingAudio')}
 }
+async function listenTake(btn){
+ const token=++seq
+ clearPlaying();btn.classList.add('playing')
+ try{await playTake()}
+ catch(e){if(token===seq)toast(e?.message||'暂时无法播放刚才的录音，请检查音量后重试。')}
+ finally{if(token===seq)btn.classList.remove('playing')}
+}
 async function assess(buf,token){
  const w=current(s)
- u={scoring:true};render()
+ u=readState({scoring:true});render()
  let rating
  try{rating=await grade(buf,w.key)}
- catch{if(token===seq){u={retry:buf};render()}return}
- if(token!==seq)return
+ catch{
+  if(token===seq){
+   u=readState({retry:buf,modelFailed:true,fallbackReason:'model'})
+   render()
+  }else zeroBuffer(buf)
+  return
+ }
+ if(token!==seq){zeroBuffer(buf);return}
+ zeroBuffer(buf)
  if(!rating.stars){
-  u={error:'没听清，请靠近一点，只读一个单词。'};render();return
+  const fails=(u.fails||0)+1
+  u=readState({fails,error:'没听清，请靠近一点，只读一个单词。',fallbackReason:u.fallbackReason||(fails>=2?'attempts':'')})
+  render();return
  }
  u.result=rating.stars;render()
  // Persist a finished grade before the animation. A reload or app switch
  // during the chime should resume at phonics rather than require a new take.
  if(!act(s,'assessment',rating)){reset();render();return}
- if(finishRevisit())return
  if(!save())return
  const row=$('.starRow')
  for(let i=0;i<rating.stars;i++){
   if(token!==seq)return
-  row.children[i].classList.add('bright')
-  row.setAttribute('aria-label',(i+1)+' 颗星')
+  row?.children[i]?.classList.add('bright')
+  row?.setAttribute('aria-label',(i+1)+' 颗星')
   starNote(i)
   await delay(310)
  }
- await delay(1020)
+ await delay(420)
  if(token!==seq)return
- reset();render();askQuestion(w)
+ u=readState({readDone:w.key,result:rating.stars})
+ render()
 }
 async function take(file){
- silence()
+ silence();clearRetryBuf()
  const token=++seq
- u={waiting:true};render()
+ u=readState({waiting:true});render()
  try{
-  const buf=file?await loadTake(file):await record(()=>{u={recording:true};render()},n=>{if($('.meter i'))$('.meter i').style.width=(n*100)+'%'})
+  const buf=file?await loadTake(file):await record(()=>{u=readState({recording:true});render()},n=>{if($('.meter i'))$('.meter i').style.width=(n*100)+'%'})
   if(token===seq&&buf)await assess(buf,token)
  }catch(e){
   if(token!==seq)return
-  const msg=e.name==='NotAllowedError'?'麦克风未授权，请在浏览器设置中允许录音，或选择本机录音。':e.name==='NotFoundError'?'没有检测到麦克风，可选择本机录音。':(e.message?.match(/[\u4e00-\u9fa5]/)?e.message:'无法读取声音，请尝试用系统浏览器或选择音频文件。')
-  u={error:msg};render()
+  const micIssue=e?.code==='MIC_UNAVAILABLE'||['NotAllowedError','PermissionDeniedError','NotFoundError','DevicesNotFoundError','NotReadableError','SecurityError'].includes(e?.name)
+  const msg=e?.name==='NotAllowedError'||e?.name==='PermissionDeniedError'?'麦克风未授权，请在浏览器设置中允许录音，或直接点下方继续。':e?.name==='NotFoundError'||e?.name==='DevicesNotFoundError'?'没有检测到麦克风，可选择本机录音或直接继续。':(e?.message?.match(/[\u4e00-\u9fa5]/)?e.message:'无法读取声音，请尝试用系统浏览器或选择音频文件。')
+  const fails=micIssue?(u.fails||0):(u.fails||0)+1
+  const micBlocked=!!u.micBlocked||micIssue
+  const fallbackReason=u.fallbackReason||(micIssue?'mic':fails>=2?'attempts':'')
+  u=readState({error:msg,fails,micBlocked,fallbackReason})
+  render()
  }
+}
+function applyMode(i){
+ if(mode===i)return
+ reset();restoreLive();mode=i;store=openProgress(i,storage);s=store.state;volatile=false
+ try{localStorage.setItem(key+'mode',JSON.stringify(i))}catch{}
+ if(resumeReading(s)||store.migrated)save()
+ render();toast((i?'进阶':'入门')+'模式 · '+(i?'听开头选字母，拼写多两个干扰字母':'听音选图片，拼写有提示'))
 }
 $('#file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&s.step===1&&s.slow)take(f)}
 function click(btn){
@@ -637,10 +721,15 @@ function click(btn){
  case 'preview':preview();break
  case 'mode':
   if(mode===i)return
-  reset();restoreLive();mode=i;store=openProgress(i,storage);s=store.state;volatile=false
-  try{localStorage.setItem(key+'mode',JSON.stringify(i))}catch{}
-  if(resumeReading(s)||store.migrated)save()
-  render();toast((i?'进阶':'入门')+'模式 · '+(i?'听开头选字母，拼写多两个干扰字母':'听音选图片，拼写有提示'));break
+  if(app.hidden){applyMode(i);break}
+  pendingMode=i;pop('switchMode');break
+ case 'confirmMode':
+  if(modal==='switchMode'&&(pendingMode===0||pendingMode===1)){
+   const next=pendingMode
+   close()
+   applyMode(next)
+  }
+  break
  case 'atlas':shown=level(total(currentState()));pop(a);break
  case 'drill':startDrill(value);break
  case 'drillListen':playDrill();break
@@ -667,7 +756,7 @@ function click(btn){
  case 'review':if(dialog.open)close();restoreLive();move(a);break
  case 'hear':startLead();break
  case 'stopLead':reset();render();break
- case 'stageBack':goBack();break
+ case 'stageBack':goBack(u.readDone?0:s.step-1);break
  case 'stageVisit':goBack(i);break
  case 'read':if(s.step===0&&u.lead==='done')move('read');break
  case 'resumeStage':returnToLive();break
@@ -685,10 +774,30 @@ function click(btn){
  case 'normal':case 'slow':audio(a,()=>{if(act(s,a)){save();render()}});break
  case 'repeat':audio('normal');break
  case 'record':if(s.slow)take();break
+ case 'playTake':if(hasTake())listenTake(btn);break
+ case 'toPhonics':
+  if(u.readDone){
+   if(finishRevisit()){if(s.step===2)askQuestion(current(s));break}
+   reset();render();askQuestion(current(s))
+  }
+  break
+ case 'fallbackRead':
+  if(s.step===1&&s.normal&&s.slow&&canFallback()){
+   const reason=u.fallbackReason||(u.micBlocked?'mic':u.modelFailed?'model':'attempts')
+   if(act(s,'fallbackRead',{target:w.key,reason})){
+    if(finishRevisit()){if(s.step===2)askQuestion(current(s));break}
+    if(!save())break
+    reset();render();askQuestion(current(s))
+   }
+  }
+  break
  case 'file':if(s.slow)$('#file').click();break
  case 'stop':finishTake();break
- case 'redo':reset();render();break
- case 'retry':if(u.retry)assess(u.retry,++seq);break
+ case 'redo':
+  seq++;silence()
+  if(u.retry){clearRetryBuf();clearTake()}
+  u=readState({});render();break
+ case 'retry':if(u.retry){const retryBuf=u.retry;u.retry=null;assess(retryBuf,++seq)}break
  case 'part':{
   listen(btn,sound(w.parts[i]),()=>{
    const completed=s.parts===w.parts.length
@@ -755,7 +864,7 @@ document.addEventListener('keydown',e=>{
 })
 function discard(){reset();restoreLive();if(dialog.open)close();render()}
 window.addEventListener('pagehide',discard)
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&(leadPlaying()||u.recording||u.waiting||u.scoring||u.retry||modal==='guides'))discard()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(leadPlaying()||u.recording||u.waiting||u.scoring||u.retry||u.readDone||modal==='guides'))discard()})
 window.addEventListener('storage',e=>{if(e.key===key+mode||e.key===null)sync()})
 window.addEventListener('pageshow',()=>{if(!sync()&&done(s))render()})
 if(resumeReading(s)||store.migrated)save()

@@ -41,8 +41,8 @@ export function finishWord(s,w,day=localDay()){
   if(s.done!==s.pos)return false
   const kind=plan[i]?'repeat':'learn'
   credit(s,id,kind,day,{i})
-  if(!plan[i]||((s.missed||s.stars===1)&&plan[i].at>day))plan[i]=newPlan(day)
-  s.done++;s.ratings.push(s.stars);(s.autoRatings??=[])[i]=!!s.autoStars
+  if(!plan[i]||((s.missed||s.stars<=1)&&plan[i].at>day))plan[i]=newPlan(day)
+  s.done++;s.ratings.push(s.stars);(s.autoRatings??=[])[i]=!!s.autoStars;(s.fallbackRatings??=[])[i]=!!s.fallbackRead
  }else{
   if(s.phase!=='review'||!s.pending.includes(i))return false
   s.reviewed++
@@ -56,8 +56,8 @@ export function finishWord(s,w,day=localDay()){
 }
 export const cleared=(s,len)=>s.phase==='summary'&&s.done===len&&!s.pending.length
 export function archive(s){
- const {round,ratings,autoRatings,mistakes,reviewed,done,pending}=s
- s.growth.history.push({round,ratings:[...ratings],autoRatings:[...(autoRatings||[])],mistakes:[...mistakes],
+ const {round,ratings,autoRatings,fallbackRatings,mistakes,reviewed,done,pending}=s
+ s.growth.history.push({round,ratings:[...ratings],autoRatings:[...(autoRatings||[])],fallbackRatings:[...(fallbackRatings||[])],mistakes:[...mistakes],
   reviewed,done,pending:[...pending],xp:roundXP(s),closed:localDay()})
 }
 export function dueList(s,day=localDay()){

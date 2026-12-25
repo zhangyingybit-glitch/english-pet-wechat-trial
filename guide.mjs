@@ -1,4 +1,4 @@
-import {context} from './audio.mjs?v=4'
+import {context} from './audio.mjs?v=10'
 export const prompts={
  parts:'点一点，听听它的声音吧！',
  blend:'把声音连起来，读一读吧！',

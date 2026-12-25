@@ -1,5 +1,7 @@
 // Local-only sound. We keep one short take in RAM until it is graded or discarded.
 let ctx,active,serial=0,stream,node,stopTake
+let takeUrl=null,takeAudio=null,stopTakePlay=null,takeToken=0
+
 export function context(){
  if(!ctx||ctx.state==='closed')ctx=new (window.AudioContext||window.webkitAudioContext)()
  if(ctx.state!=='running')ctx.resume().catch(()=>{})
@@ -19,9 +21,109 @@ async function waitForAudio(ac){
   })])
  }finally{clearTimeout(timer)}
 }
+function stopTakePlayback(){
+ if(stopTakePlay){const fn=stopTakePlay;stopTakePlay=null;fn(false)}
+ if(takeAudio){
+  try{takeAudio.pause();takeAudio.removeAttribute('src');takeAudio.load()}catch{}
+  takeAudio=null
+ }
+}
+export function zeroBuffer(buffer){
+ if(!buffer||typeof buffer.numberOfChannels!=='number')return
+ for(let c=0;c<buffer.numberOfChannels;c++){
+  try{buffer.getChannelData(c).fill(0)}catch{}
+ }
+}
+// Encode mono Float32 PCM into a standard 16-bit RIFF/WAVE Uint8Array in RAM.
+export function encodeWav(samples,sampleRate){
+ const rate=Math.max(8000,Math.round(sampleRate||16000))
+ const len=samples?.length||0
+ const dataSize=len*2
+ const buf=new ArrayBuffer(44+dataSize)
+ const view=new DataView(buf)
+ const writeStr=(offset,str)=>{for(let i=0;i<str.length;i++)view.setUint8(offset+i,str.charCodeAt(i))}
+ writeStr(0,'RIFF')
+ view.setUint32(4,36+dataSize,true)
+ writeStr(8,'WAVE')
+ writeStr(12,'fmt ')
+ view.setUint32(16,16,true)
+ view.setUint16(20,1,true)
+ view.setUint16(22,1,true)
+ view.setUint32(24,rate,true)
+ view.setUint32(28,rate*2,true)
+ view.setUint16(32,2,true)
+ view.setUint16(34,16,true)
+ writeStr(36,'data')
+ view.setUint32(40,dataSize,true)
+ for(let i=0;i<len;i++){
+  const clamped=Math.max(-1,Math.min(1,samples[i]))
+  view.setInt16(44+i*2,clamped<0?Math.round(clamped*32768):Math.round(clamped*32767),true)
+ }
+ return new Uint8Array(buf)
+}
+export function clearTake(){
+ takeToken++
+ stopTakePlayback()
+ if(takeUrl){
+  try{URL.revokeObjectURL(takeUrl)}catch{}
+  takeUrl=null
+ }
+}
+export function saveTake(buffer){
+ clearTake()
+ if(!buffer||!buffer.length||buffer.duration>10)return false
+ let wavBytes=null
+ try{
+  const pcm=buffer.getChannelData(0)
+  wavBytes=encodeWav(pcm,buffer.sampleRate)
+  const blob=new Blob([wavBytes],{type:'audio/wav'})
+  takeUrl=URL.createObjectURL(blob)
+  return true
+ }catch{
+  clearTake()
+  return false
+ }finally{
+  if(wavBytes)wavBytes.fill(0)
+ }
+}
+export function hasTake(){return Boolean(takeUrl)}
+export function playTake(onReady){
+ silence()
+ if(!takeUrl)return Promise.reject(Error('还没有可回放的录音。'))
+ const token=serial,playId=++takeToken
+ return new Promise((resolve,reject)=>{
+  const el=new Audio(takeUrl)
+  el.preload='auto'
+  takeAudio=el
+  let settled=false
+  const finish=(ok,err)=>{
+   if(settled)return
+   settled=true
+   clearTimeout(timer)
+   if(stopTakePlay===abort)stopTakePlay=null
+   el.onended=el.onerror=el.onplaying=null
+   if(takeAudio===el)takeAudio=null
+   try{el.pause();el.removeAttribute('src');el.load()}catch{}
+   if(err)reject(err)
+   else resolve(Boolean(ok)&&token===serial&&playId===takeToken)
+  }
+  const abort=()=>finish(false)
+  stopTakePlay=abort
+  const timer=setTimeout(()=>finish(false,Error('回放超时，请检查手机音量后重试。')),15000)
+  el.onplaying=()=>{if(token===serial&&playId===takeToken)onReady?.()}
+  el.onended=()=>finish(true)
+  el.onerror=()=>finish(false,Error('暂时无法播放刚才的录音。'))
+  const p=el.play()
+  if(p&&typeof p.catch==='function')p.catch(e=>finish(false,e))
+ })
+}
+if(typeof window!=='undefined'){
+ window.addEventListener('pagehide',clearTake)
+}
 export function silence(){
  serial++
  stopEffects()
+ stopTakePlayback()
  if(active){try{active.stop()}catch{}active=null}
  if(stopTake)stopTake(false)
  stream?.getTracks().forEach(t=>t.stop());stream=null
@@ -132,20 +234,31 @@ export function audible(a,rate){
  return n>=6&&loud>=2&&peak>=.018
 }
 export function check(b){
- if(!b||b.duration>10||b.duration<.15||!audible(b.getChannelData(0),b.sampleRate))
- throw Error('请靠近一点读出单词，录一段清晰的短语音（10 秒以内）。')
+ if(!b||b.duration>10||b.duration<.15||!audible(b.getChannelData(0),b.sampleRate)){
+  const err=Error('请靠近一点读出单词，录一段清晰的短语音（10 秒以内）。')
+  err.code='TOO_QUIET'
+  throw err
+ }
  return b
 }
 export async function loadTake(file){
+ clearTake()
  if(file.size>4000000)throw Error('请选择 4 MB 以内的短录音。')
  const ac=context()
- return check(await ac.decodeAudioData(await file.arrayBuffer()))
+ const b=await ac.decodeAudioData(await file.arrayBuffer())
+ if(b.duration<=10)saveTake(b)
+ try{return check(b)}catch(e){zeroBuffer(b);throw e}
 }
 export function finishTake(){stopTake?.(true)}
 export async function record(onStart,onLevel,guide=false){
  silence()
+ if(!guide)clearTake()
  const id=serial,ac=context()
- if(!navigator.mediaDevices?.getUserMedia)throw Error('当前浏览器不提供网页麦克风。请用微信右上角菜单在系统浏览器打开，或选择本机跟读录音。')
+ if(!navigator.mediaDevices?.getUserMedia){
+  const err=Error('当前浏览器不提供网页麦克风。请用微信右上角菜单在系统浏览器打开，或选择本机跟读录音。')
+  err.code='MIC_UNAVAILABLE'
+  throw err
+ }
  const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})
  if(id!==serial){mic.getTracks().forEach(t=>t.stop());return null}
  stream=mic
@@ -161,13 +274,29 @@ export async function record(onStart,onLevel,guide=false){
     clearTimeout(timer);stopTake=null
     node.onaudioprocess=null;node.disconnect();src.disconnect();node=null
     mic.getTracks().forEach(t=>t.stop());stream=null
-    if(!save)return resolve(null)
+    if(!save){
+     for(const a of chunks)a.fill(0)
+     chunks.length=0
+     return resolve(null)
+    }
+    let b=null
     try{
-     if(!total)throw Error('没有录到声音，请检查麦克风权限。')
-     const b=ac.createBuffer(1,total,ac.sampleRate)
-     let k=0;for(const a of chunks){b.copyToChannel(a,0,k);k+=a.length}
+     if(!total){
+      const err=Error('没有录到声音，请检查麦克风权限。')
+      err.code='EMPTY_TAKE'
+      throw err
+     }
+     b=ac.createBuffer(1,total,ac.sampleRate)
+     let k=0;for(const a of chunks){b.copyToChannel(a,0,k);k+=a.length;a.fill(0)}
+     chunks.length=0
+     if(!guide&&b.duration<=10)saveTake(b)
      resolve(check(b))
-    }catch(e){reject(e)}
+    }catch(e){
+     for(const a of chunks)a.fill(0)
+     chunks.length=0
+     if(b)zeroBuffer(b)
+     reject(e)
+    }
    }
    node.onaudioprocess=e=>{
     const a=new Float32Array(e.inputBuffer.getChannelData(0))

@@ -1,0 +1,25 @@
+{
+  "name": "雾灯狐英语",
+  "short_name": "雾灯狐英语",
+  "description": "雾灯狐与星辰飞龙英语自然拼读小课堂，纯本地离线学习，录音不上传。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#c4f4ff",
+  "theme_color": "#c4f1ff",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

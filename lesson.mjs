@@ -1,4 +1,4 @@
-import {thresholds,blankGrowth,cleared,archive,finishWord} from './growth.mjs?v=11'
+import {thresholds,blankGrowth,cleared,archive,finishWord} from './growth.mjs?v=12'
 // Each grapheme is paired with its sound explicitly, including sh, ll and oo.
 export const words=[
  ['cat','猫','c:k a:æ t:t','The cat is sleeping.','小猫正在睡觉。','c 在这里发 /k/，短促送气，末尾不加“呃”。'],
@@ -30,7 +30,7 @@ export const levels=['egg','baby','child','teen','adult','final'].map((file,i)=>
 export function level(n){return levels.findLastIndex(x=>x[2]<=n)}
 const range=()=>words.map(w=>w.i)
 export function create(mode=0,round=1){
- return {mode,round,growth:blankGrowth(),list:range(),pos:0,phase:'learn',step:0,heard:0,normal:false,slow:false,autoStars:false,stars:0,parts:0,blend:false,mistakes:[],pending:[],missed:false,done:0,ratings:[],reviewed:0}
+ return {mode,round,growth:blankGrowth(),list:range(),pos:0,phase:'learn',step:0,heard:0,normal:false,slow:false,autoStars:false,stars:0,fallbackRead:false,parts:0,blend:false,mistakes:[],pending:[],missed:false,done:0,ratings:[],reviewed:0}
 }
 export const canAdvance=s=>cleared(s,words.length)
 export function nextRound(s){
@@ -38,12 +38,12 @@ export function nextRound(s){
  archive(s)
  const growth=s.growth
  delete s.receipt
- Object.assign(s,create(s.mode,s.round+1),{growth,autoRatings:[]})
+ Object.assign(s,create(s.mode,s.round+1),{growth,autoRatings:[],fallbackRatings:[]})
  return true
 }
 export const current=s=>words[s.list[s.pos]]
 export const done=s=>s.phase==='summary'
-const clear=s=>Object.assign(s,{step:0,heard:0,normal:false,slow:false,autoStars:false,stars:0,parts:0,blend:false,missed:false})
+const clear=s=>Object.assign(s,{step:0,heard:0,normal:false,slow:false,autoStars:false,stars:0,fallbackRead:false,parts:0,blend:false,missed:false})
 function queueReview(s){
  const i=current(s).i
  if(!s.pending.includes(i))s.pending.push(i)
@@ -54,11 +54,11 @@ const mark=s=>{
  queueReview(s)
  s.missed=true
 }
-function completeReading(s,stars,automatic){
- // An uncertain speech match is a suggestion, not a failed answer.
+function completeReading(s,stars,automatic,fallback=false){
+ // An uncertain speech match or fallback pass is a suggestion, not a failed answer.
  // Only a picture/letter or spelling error can requeue a review.
- if(stars===1&&s.phase==='learn')queueReview(s)
- s.stars=stars;s.autoStars=automatic;s.step=2
+ if((stars===1||fallback)&&s.phase==='learn')queueReview(s)
+ s.stars=stars;s.autoStars=automatic;s.fallbackRead=fallback;s.step=2
 }
 // Before this version the only path to missed=true while still on the
 // reading step was a graded one-star take. Require all stored evidence.
@@ -75,7 +75,7 @@ export function resumeReading(s){
 }
 export function reviewLabel(s,i){
  if(s.pending.includes(i))return s.mistakes.includes(i)?'错词':'建议再练'
- if(s.mistakes.includes(i)||s.ratings[i]===1)return '已复习'
+ if(s.mistakes.includes(i)||s.ratings[i]===1||s.ratings[i]===0)return '已复习'
  if(s.done>i)return '已完成'
  return i===s.pos?'学习中':'未开始'
 }
@@ -93,7 +93,11 @@ export function act(s,type,arg,day){
   if(type==='normal'){s.normal=true;return true}
   if(type==='slow'&&s.normal){s.slow=true;return true}
   if(type==='assessment'&&s.normal&&s.slow&&arg?.method==='acoustic-v1'&&arg.target===w.key&&[1,2,3].includes(arg.stars)){
-   completeReading(s,arg.stars,true)
+   completeReading(s,arg.stars,true,false)
+   return true
+  }
+  if(type==='fallbackRead'&&s.normal&&s.slow&&arg?.target===w.key&&['model','mic','attempts'].includes(arg.reason)){
+   completeReading(s,0,false,true)
    return true
   }
  }else if(s.step===2){

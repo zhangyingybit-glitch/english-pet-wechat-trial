@@ -447,3 +447,24 @@ button.loadingAudio::after{content:"准备声音中…";position:absolute;z-inde
 .entryChoices button:focus-visible{outline:3px solid #164eba;outline-offset:4px}
 .entryChoices button:disabled{opacity:.6}
 [hidden]{display:none!important}
+
+/* Guardrail styles: self-voice playback, gentle fallback, and mode-switch confirmation */
+.readActions{flex-wrap:wrap;gap:12px}
+.takePlay{min-height:54px;padding:0 22px;background:#eef9fc;color:#0b6e82;box-shadow:0 4px 0 #cce8f0;font-size:1.1rem}
+.starRow.settled .bright svg,.starRow.settled .bright:after{animation:none}
+.rating.done{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%}
+.fallbackBox{width:min(100%,420px);background:#fff8ec;border:2px solid #f7dfba;border-radius:18px;padding:12px 16px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.fallbackHint{font-size:.93rem;color:#7a5328;line-height:1.5}
+.fallbackBtn{background:#fff;color:#087266;border:2px solid #a8dfd3;box-shadow:0 3px 0 #cdece4;min-height:48px;padding:0 22px;font-size:1.05rem}
+.fallbackTag{display:inline-flex;align-items:center;border-radius:14px;background:#eef7fb;color:#3d6780;padding:3px 10px;font-size:.84rem;font-weight:700}
+.modeConfirm{display:flex;align-items:center;justify-content:center;gap:16px;margin:6px 0 14px}
+.modeConfirm img{width:84px;height:84px;object-fit:contain;border-radius:20px;background:#fff4df;padding:6px;box-shadow:0 4px 12px #29506a14}
+.modeArrow{font-size:1.5rem;font-weight:800;color:#0e9c8c}
+.modeConfirmLead{font-size:1.12rem;color:var(--ink);text-align:center;margin:4px 0 8px}
+.modeConfirmActions{flex-wrap:wrap;gap:12px;margin-top:16px}
+.modeConfirmActions button{flex:1;min-width:140px;min-height:52px;padding:0 16px;font-size:1.05rem}
+@media(max-width:640px){
+ .takePlay{min-height:48px;padding:0 16px;font-size:1rem}
+ .fallbackBox{padding:10px 12px}
+ .modeConfirm img{width:68px;height:68px}
+}
